@@ -28,7 +28,7 @@ npm run preview
 ```
 src/
   data/       lessons.ts، stories.ts، vocab.ts، quiz.ts  (داده‌های نمونه)
-  lib/        store.tsx (state + localStorage)، speech.ts، backup.ts
+  lib/        store.tsx (state + localStorage)، storage.ts، backup.ts
   pages/      LearningPath، LessonRunner، Practice، Reader، Vocabulary، Tutor، SettingsPage
   App.tsx     ناوبری (سایدبار دسکتاپ، نوار پایین موبایل)
   styles.css  تم روشن/تیره، RTL، فونت Vazirmatn
@@ -44,12 +44,18 @@ src/
 
 ## اندروید
 
-APK در این تحویل ساخته نشده است (ابزار Android SDK در محیط ساخت موجود نیست). برای بسته‌بندی:
+APK با گیت‌هاب اکشن ساخته می‌شود. ورک‌فلو `.github/workflows/build-apk.yml` این کارها را انجام می‌دهد:
+
+1. وابستگی‌ها را نصب و اپ وب را build می‌کند.
+2. با Capacitor پوشهٔ `android` را می‌سازد (`capacitor.config.ts`).
+3. با Gradle فایل `app-debug.apk` را می‌سازد.
+4. APK را با نام `english-learning-v1.0.0.apk` به ریلیز `v1.0.0` پیوست می‌کند.
+
+### ساخت محلی
 
 ```bash
-npm run build
-npx cap init   # با @capacitor/core و @capacitor/android
+npm install
 npx cap add android
+cd android && ./gradlew assembleDebug
+# خروجی: android/app/build/outputs/apk/debug/app-debug.apk
 ```
-
-سپس پوشهٔ `dist` را به‌عنوان `webDir` بده و با Android Studio فایل APK را بساز.
