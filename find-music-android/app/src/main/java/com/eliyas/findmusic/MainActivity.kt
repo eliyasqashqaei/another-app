@@ -84,7 +84,7 @@ fun App() {
     val token = remember { AudD.resolveToken(prefs) }
     val isTest = AudD.isTestToken(token)
 
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember { mutableStateOf(0) } // 0 mic, 1 file, 2 link
     var result by remember { mutableStateOf<Song?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -102,6 +102,7 @@ fun App() {
     }
 
     Box(Modifier.fillMaxSize()) {
+        // backdrop blobs
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.size(420.dp).offset((-120).dp, (-180).dp).background(GradStart.copy(alpha = 0.5f), CircleShape))
             Box(Modifier.size(380.dp).offset(140.dp, 600.dp).background(Color(0xFF0F8F8A).copy(alpha = 0.4f), CircleShape))
@@ -112,6 +113,7 @@ fun App() {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // hero
             Spacer(Modifier.height(24.dp))
             Box(
                 Modifier.size(62.dp).clip(RoundedCornerShape(20.dp)).background(gradBrush),
@@ -132,6 +134,7 @@ fun App() {
 
             Spacer(Modifier.height(20.dp))
 
+            // tabs
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xB30C1126)).padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -160,6 +163,7 @@ fun App() {
 
             Spacer(Modifier.height(16.dp))
 
+            // card
             Surface(
                 color = CardBg, shape = RoundedCornerShape(22.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Border),
@@ -174,10 +178,15 @@ fun App() {
                 }
             }
 
+            // outcome
             Spacer(Modifier.height(16.dp))
             result?.let { ResultCard(it) }
-            error?.let { Notice(it, isError = true) }
-            info?.let { Notice(it, isError = false) }
+            error?.let {
+                Notice(it, isError = true)
+            }
+            info?.let {
+                Notice(it, isError = false)
+            }
 
             Spacer(Modifier.height(26.dp))
             Text(
@@ -202,9 +211,10 @@ fun Notice(text: String, isError: Boolean) {
     }
 }
 
+// ---------------- MIC ----------------
 @Composable
 fun MicTab(context: Context, token: String, onBegin: () -> Unit, onSettled: (IdentifyResponse) -> Unit) {
-    var phase by remember { mutableStateOf("idle") }
+    var phase by remember { mutableStateOf("idle") } // idle/starting/recording/processing
     var seconds by remember { mutableFloatStateOf(0f) }
     val recorderRef = remember { mutableStateOf<MediaRecorder?>(null) }
     var file by remember { mutableStateOf<File?>(null) }
@@ -237,7 +247,11 @@ fun MicTab(context: Context, token: String, onBegin: () -> Unit, onSettled: (Ide
     }
 
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(116.dp), contentAlignment = Alignment.Center) {
+        // big mic button
+        Box(
+            Modifier.size(116.dp),
+            contentAlignment = Alignment.Center
+        ) {
             val isRecording = phase == "recording"
             val isBusy = phase == "starting" || phase == "processing"
             val buttonColor = if (isRecording) Brush.linearGradient(listOf(Color(0xFFFF5C93), Color(0xFFFF8A5C))) else gradBrush
@@ -302,6 +316,7 @@ fun MicTab(context: Context, token: String, onBegin: () -> Unit, onSettled: (Ide
             color = TextMuted, fontSize = 13.sp, textAlign = TextAlign.Center
         )
 
+        // process when phase becomes processing and file ready
         LaunchedEffect(phase, file) {
             if (phase == "processing" && file != null) {
                 val f = file!!
@@ -364,6 +379,7 @@ private fun stopRecording(recorder: MediaRecorder?, onReleased: () -> Unit) {
     onReleased()
 }
 
+// ---------------- FILE ----------------
 @Composable
 fun FileTab(context: Context, token: String, onBegin: () -> Unit, onSettled: (IdentifyResponse) -> Unit) {
     var fileUri by remember { mutableStateOf<Uri?>(null) }
@@ -382,6 +398,7 @@ fun FileTab(context: Context, token: String, onBegin: () -> Unit, onSettled: (Id
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // dropzone-like
         Surface(
             color = Color(0x08FFFFFF), shape = RoundedCornerShape(18.dp),
             border = androidx.compose.foundation.BorderStroke(1.5.dp, if (fileUri != null) Color(0x732ED3B7) else Color(0x38FFFFFF)),
@@ -476,6 +493,7 @@ fun FileTab(context: Context, token: String, onBegin: () -> Unit, onSettled: (Id
     }
 }
 
+// ---------------- LINK ----------------
 @Composable
 fun LinkTab(context: Context, token: String, isTest: Boolean, onBegin: () -> Unit, onSettled: (IdentifyResponse) -> Unit) {
     var url by remember { mutableStateOf("") }
@@ -554,9 +572,11 @@ private suspend fun identifyLink(url: String, token: String, isTest: Boolean): I
     if (ytId != null) {
         val res = Extractor.recognizeYouTubeUrl(url, token)
         if (res.ok || !isTest) return res.copy(song = res.song?.copy(source = "youtube"))
+        // test token and failed: return link_unreadable message
         return IdentifyResponse(ok = false, code = "link_unreadable", message = "نتوانستیم صدای این ویدیوی یوتیوب را بگیریم. ویدیو را ذخیره کن و از تب «فایل» استفاده کن.")
     }
-    val host = try { java.net.URL(url).host.lowercase() } catch (_: Exception) { "" }
+    // TikTok / Instagram: attempt server-side style? Fall back to AudD URL for non-test
+    val host = try { (java.net.URL(url).host ?: "").lowercase() } catch (_: Exception) { "" }
     val isTikTok = host.endsWith("tiktok.com")
     val isInstagram = host.endsWith("instagram.com") || host.endsWith("instagr.am")
     if (isTikTok || isInstagram) {
@@ -564,6 +584,7 @@ private suspend fun identifyLink(url: String, token: String, isTest: Boolean): I
             return IdentifyResponse(ok = false, code = "link_unreadable", message = "نتوانستیم صدای این ویدیو را بگیریم. ویدیو را ذخیره کن و از تب «فایل» استفاده کن.")
         }
     }
+    // SoundCloud or others: AudD URL recognition
     if (isTest) {
         return IdentifyResponse(ok = false, code = "token_required", message = "برای شناسایی از این لینک باید کلید رایگان AudD ثبت شود.")
     }
@@ -571,6 +592,7 @@ private suspend fun identifyLink(url: String, token: String, isTest: Boolean): I
     return res.copy(song = res.song?.copy(source = "link"))
 }
 
+// ---------------- RESULT CARD ----------------
 @Composable
 fun ResultCard(song: Song) {
     val context = LocalContext.current
@@ -600,6 +622,7 @@ fun ResultCard(song: Song) {
     Surface(color = Color(0x297C5CFF), shape = RoundedCornerShape(22.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x24FFFFFF))) {
         Column(Modifier.padding(18.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                // cover
                 Box(Modifier.size(118.dp).clip(RoundedCornerShape(18.dp)).background(Color(0x12FFFFFF))) {
                     if (song.artwork != null && !artFailed) {
                         AsyncImage(
@@ -622,6 +645,7 @@ fun ResultCard(song: Song) {
                     Text(title, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
                     Text(artist, color = Color(0xFFC8CFF0), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
 
+                    // meta
                     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         song.album?.let { MetaRow("آلبوم", it) }
                         song.releaseDate?.let { MetaRow("انتشار", it) }
@@ -630,6 +654,7 @@ fun ResultCard(song: Song) {
                 }
             }
 
+            // preview
             if (song.previewUrl != null) {
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -669,10 +694,12 @@ fun ResultCard(song: Song) {
                 }
             }
 
+            // actions
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 song.previewUrl?.let { url ->
                     ActionButton("دانلود پیش‌نمایش", GradStart) {
+                        // open in browser
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))
                         context.startActivity(intent)
                     }
@@ -735,7 +762,7 @@ fun Tip(text: String) {
 
 private fun detectPlatform(rawUrl: String): String? {
     return try {
-        val host = java.net.URL(rawUrl).host.lowercase().replace(Regex("^(www|m|music)\\."), "")
+        val host = (java.net.URL(rawUrl).host ?: "").lowercase().replace(Regex("^(www|m|music)\\."), "")
         when {
             host == "youtu.be" || host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com") -> "YouTube"
             host.endsWith("instagram.com") || host == "instagr.am" -> "Instagram"

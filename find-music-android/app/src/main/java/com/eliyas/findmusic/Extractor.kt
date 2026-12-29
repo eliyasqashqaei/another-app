@@ -22,29 +22,29 @@ object Extractor {
     fun extractYouTubeId(url: String): String? {
         return try {
             val u = java.net.URL(url)
-            val host = u.host.lowercase().replace(Regex("^(www|m|music)\\."), "")
+            val host = (u.host ?: "").lowercase().replace(Regex("^(www|m|music)\\."), "")
             when (host) {
                 "youtu.be" -> {
-                    val id = u.path.trim('/').split('/').firstOrNull() ?: ""
+                    val id = ((u.path ?: "") ?: "").trim('/').split('/').firstOrNull() ?: ""
                     if (id.length == 11 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }) id else null
                 }
                 "youtube.com", "youtube-nocookie.com" -> {
                     when {
-                        u.path == "/watch" -> {
+                        (u.path ?: "") == "/watch" -> {
                             val id = u.query?.split('&')?.map { it.split('=') }
                                 ?.firstOrNull { it.size == 2 && it[0] == "v" }?.get(1)
                             if (id != null && id.length == 11 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }) id else null
                         }
-                        u.path.startsWith("/shorts/") -> {
-                            val id = u.path.removePrefix("/shorts/").split('/').firstOrNull() ?: ""
+                        (u.path ?: "").startsWith("/shorts/") -> {
+                            val id = (u.path ?: "").removePrefix("/shorts/").split('/').firstOrNull() ?: ""
                             if (id.length == 11 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }) id else null
                         }
-                        u.path.startsWith("/embed/") -> {
-                            val id = u.path.removePrefix("/embed/").split('/').firstOrNull() ?: ""
+                        (u.path ?: "").startsWith("/embed/") -> {
+                            val id = (u.path ?: "").removePrefix("/embed/").split('/').firstOrNull() ?: ""
                             if (id.length == 11 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }) id else null
                         }
-                        u.path.startsWith("/v/") -> {
-                            val id = u.path.removePrefix("/v/").split('/').firstOrNull() ?: ""
+                        (u.path ?: "").startsWith("/v/") -> {
+                            val id = (u.path ?: "").removePrefix("/v/").split('/').firstOrNull() ?: ""
                             if (id.length == 11 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }) id else null
                         }
                         else -> null
