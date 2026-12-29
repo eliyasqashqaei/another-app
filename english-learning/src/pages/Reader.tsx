@@ -138,3 +138,4 @@ export function Reader() {
 function splitWords(text: string): string[] {
   return text.split(/(\s+|[.,!?;:])/).filter((t) => t.length > 0);
 }
+
