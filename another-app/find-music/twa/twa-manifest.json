@@ -1,0 +1,43 @@
+{
+  "packageId": "com.eliyas.findmusic",
+  "host": "find-music-m6fv3m-preview.freebuff.site",
+  "name": "Find Music",
+  "launcherName": "FindMusic",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#070b1a",
+  "themeColorDark": "#070b1a",
+  "navigationColor": "#070b1a",
+  "navigationColorDark": "#070b1a",
+  "navigationDividerColor": "#070b1a",
+  "navigationDividerColorDark": "#070b1a",
+  "backgroundColor": "#070b1a",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://find-music-m6fv3m-preview.freebuff.site/icon-512.png",
+  "maskableIconUrl": "https://find-music-m6fv3m-preview.freebuff.site/icon-512.png",
+  "monochromeIconUrl": "https://find-music-m6fv3m-preview.freebuff.site/icon-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "android.keystore",
+    "alias": "android"
+  },
+  "appVersion": "1.0.0",
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://find-music-m6fv3m-preview.freebuff.site/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "minSdkVersion": 21,
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": []
+}
