@@ -5,10 +5,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Course pack lives in this repo: 5 levels x 15 lessons, brotli-compressed JSON.
-// data-pack/part*.b64 are base64 chunks of the .br pack; they are joined here.
+// data-pack/part1..part6.b64 are base64 chunks of the .br pack, joined and checked here.
 const PACK_SHA256 =
   '77578041b98925b0d45ec702bec3b49721be265b82fed3044f3cab21c124eb91';
-const PARTS = ['part1.b64', 'part2.b64', 'part3.b64', 'part4.b64', 'part5.b64', 'part6.b64'];
+const PARTS = [
+  'part1.b64',
+  'part2.b64',
+  'part3.b64',
+  'part4.b64',
+  'part5.b64',
+  'part6.b64',
+];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outFile = join(root, 'src', 'data', 'courses.json');
