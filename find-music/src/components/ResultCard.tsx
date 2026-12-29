@@ -8,6 +8,8 @@ const SOURCE_LABELS: Record<string, string> = {
   mic: 'شناسایی با میکروفون',
   file: 'شناسایی از فایل',
   youtube: 'شناسایی از لینک یوتیوب',
+  tiktok: 'شناسایی از لینک تیک‌تاک',
+  instagram: 'شناسایی از لینک اینستاگرام',
   link: 'شناسایی از لینک',
 };
 
