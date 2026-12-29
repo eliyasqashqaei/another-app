@@ -31,9 +31,7 @@ jobs:
 
       - name: Accept Android SDK licenses
         run: |
-          set -e
-          yes | sdkmanager --licenses
-          exit 0
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
 
       - name: Setup Gradle
         uses: gradle/gradle-build-action@v3
