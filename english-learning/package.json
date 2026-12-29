@@ -1,16 +1,20 @@
 {
   "name": "english-learning",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "English Learning - Persian UI English learning app with local-first progress",
   "scripts": {
+    "unpack-data": "node scripts/unpack-data.mjs",
+    "predev": "node scripts/unpack-data.mjs",
     "dev": "vite --host 0.0.0.0 --port 3001",
+    "prebuild": "node scripts/unpack-data.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3001",
     "android:add": "npm run build && cap add android && cap sync android"
   },
   "dependencies": {
+    "@capacitor-community/text-to-speech": "^5.0.0",
     "@capacitor/android": "^6.1.2",
     "@capacitor/core": "^6.1.2",
     "react": "^18.3.1",

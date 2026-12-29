@@ -2,20 +2,17 @@ import { useState } from 'react';
 import { useApp } from './lib/store';
 import { LearningPath } from './pages/LearningPath';
 import { LessonRunner } from './pages/LessonRunner';
-import { Practice } from './pages/Practice';
 import { Reader } from './pages/Reader';
 import { Vocabulary } from './pages/Vocabulary';
-import { Tutor } from './pages/Tutor';
 import { SettingsPage } from './pages/SettingsPage';
 
-export type Page = 'home' | 'practice' | 'stories' | 'vocab' | 'tutor' | 'settings';
+export type Page = 'home' | 'stories' | 'vocab' | 'settings';
 
 const NAV: { id: Page; label: string; icon: string }[] = [
-  { id: 'home', label: 'مسیر آموزشی', icon: '🏠' },
-  { id: 'practice', label: 'تمرین', icon: '🎯' },
+  { id: 'home', label: 'دروس', icon: '🎓' },
+  { id: 'vocab', label: 'واژه‌نامه', icon: '🗂️' },
   { id: 'stories', label: 'داستان‌ها', icon: '📖' },
-  { id: 'vocab', label: 'واژگان', icon: '🗂️' },
-  { id: 'tutor', label: 'دستیار', icon: '🤖' },
+  { id: 'settings', label: 'تنظیمات', icon: '⚙️' },
 ];
 
 export function App() {
@@ -54,10 +51,6 @@ export function App() {
               {item.label}
             </button>
           ))}
-          <button className={`nav-item ${page === 'settings' ? 'active' : ''}`} onClick={() => go('settings')}>
-            <span aria-hidden>⚙️</span>
-            تنظیمات
-          </button>
         </nav>
         <div className="side-foot">
           <div className="level-chip">سطح {state.level}</div>
@@ -78,18 +71,13 @@ export function App() {
             >
               {state.settings.theme === 'dark' ? '☀️' : '🌙'}
             </button>
-            <button className="icon-btn" title="تنظیمات" onClick={() => go('settings')}>
-              ⚙️
-            </button>
           </div>
         </header>
 
         <main className="main">
           {page === 'home' && <LearningPath onOpenLesson={setLessonId} onGo={go} />}
-          {page === 'practice' && <Practice />}
           {page === 'stories' && <Reader />}
           {page === 'vocab' && <Vocabulary />}
-          {page === 'tutor' && <Tutor />}
           {page === 'settings' && <SettingsPage />}
         </main>
       </div>
