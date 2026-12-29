@@ -1,13 +1,21 @@
 package com.eliyas.findmusic
 
 import okhttp3.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 object Extractor {
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
+        .build()
     private const val YOUTUBE_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player"
     private const val CLIENT_UA =
         "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
@@ -57,7 +65,7 @@ object Extractor {
         }
     }
 
-    suspend fun fetchAudioClip(videoId: String): AudioClip? {
+    suspend fun fetchAudioClip(videoId: String): AudioClip? = withContext(Dispatchers.IO) {
         val jsonBody = JSONObject().apply {
             put("context", JSONObject().apply {
                 put("client", JSONObject().apply {
@@ -84,13 +92,13 @@ object Extractor {
             .addHeader("Origin", "https://www.youtube.com")
             .build()
 
-        return try {
+        try {
             client.newCall(request).execute().use { res ->
-                if (!res.isSuccessful) return null
-                val playerJson = res.body?.string() ?: return null
+                if (!res.isSuccessful) return@use null
+                val playerJson = res.body?.string() ?: return@use null
                 val player = JSONObject(playerJson)
                 val status = player.optJSONObject("playabilityStatus")?.optString("status", "")
-                if (status != null && status != "OK") return null
+                if (status != null && status != "OK") return@use null
 
                 val formats = player.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: JSONArray()
                 val audioFormats = mutableListOf<JSONObject>()
@@ -101,7 +109,7 @@ object Extractor {
                         audioFormats.add(fmt)
                     }
                 }
-                if (audioFormats.isEmpty()) return null
+                if (audioFormats.isEmpty()) return@use null
 
                 val sorted = audioFormats.sortedBy { fmt ->
                     val mime = fmt.optString("mimeType", "")
@@ -117,7 +125,7 @@ object Extractor {
                 for (fmt in sorted.take(3)) {
                     val urlStr = fmt.optString("url", "")
                     if (urlStr.isEmpty()) continue
-                    try {
+                    val clip: AudioClip? = try {
                         val rangeReq = Request.Builder()
                             .url(urlStr)
                             .header("Range", "bytes=0-${CLIP_BYTES - 1}")
@@ -125,19 +133,20 @@ object Extractor {
                             .header("Origin", "https://www.youtube.com")
                             .build()
                         client.newCall(rangeReq).execute().use { rangeRes ->
-                            if (!rangeRes.isSuccessful) return@use
-                            val buffer = rangeRes.body?.bytes() ?: return@use
-                            if (buffer.size < 8000) return@use
+                            if (!rangeRes.isSuccessful) return@use null
+                            val buffer = rangeRes.body?.bytes() ?: return@use null
+                            if (buffer.size < 8000) return@use null
                             val isMp4 = fmt.optString("mimeType", "").contains("mp4")
-                            return AudioClip(
+                            AudioClip(
                                 bytes = buffer,
                                 filename = if (isMp4) "youtube-clip.m4a" else "youtube-clip.webm",
                                 contentType = if (isMp4) "audio/mp4" else "audio/webm"
                             )
                         }
                     } catch (_: IOException) {
-                        continue
+                        null
                     }
+                    if (clip != null) return@use clip
                 }
                 null
             }

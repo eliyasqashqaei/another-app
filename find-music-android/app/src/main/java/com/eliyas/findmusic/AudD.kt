@@ -4,8 +4,11 @@ import android.content.SharedPreferences
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 data class SongLinks(
     val spotify: String? = null,
@@ -35,7 +38,12 @@ data class IdentifyResponse(
 )
 
 object AudD {
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
+        .build()
     const val ENDPOINT = "https://api.audd.io/"
 
     fun resolveToken(prefs: SharedPreferences): String {
@@ -56,14 +64,16 @@ object AudD {
             .build()
 
         val request = Request.Builder().url(ENDPOINT).post(body).build()
-        return try {
-            client.newCall(request).execute().use { res ->
-                if (!res.isSuccessful) return IdentifyResponse(ok = false, message = "HTTP ${res.code}")
-                val json = res.body?.string() ?: return IdentifyResponse(ok = false, message = "Empty response")
-                parseAuddResponse(json)
+        return withContext(Dispatchers.IO) {
+            try {
+                client.newCall(request).execute().use { res ->
+                    if (!res.isSuccessful) return@use IdentifyResponse(ok = false, message = "HTTP ${res.code}")
+                    val json = res.body?.string() ?: return@use IdentifyResponse(ok = false, message = "Empty response")
+                    parseAuddResponse(json)
+                }
+            } catch (e: IOException) {
+                IdentifyResponse(ok = false, message = "اتصال به سرور برقرار نشد. اینترنت را بررسی کن.")
             }
-        } catch (e: IOException) {
-            IdentifyResponse(ok = false, message = "اتصال به سرور برقرار نشد. اینترنت را بررسی کن.")
         }
     }
 
@@ -75,14 +85,16 @@ object AudD {
             .add("url", url)
             .build()
         val request = Request.Builder().url(ENDPOINT).post(form).build()
-        return try {
-            client.newCall(request).execute().use { res ->
-                if (!res.isSuccessful) return IdentifyResponse(ok = false, message = "HTTP ${res.code}")
-                val json = res.body?.string() ?: return IdentifyResponse(ok = false, message = "Empty response")
-                parseAuddResponse(json)
+        return withContext(Dispatchers.IO) {
+            try {
+                client.newCall(request).execute().use { res ->
+                    if (!res.isSuccessful) return@use IdentifyResponse(ok = false, message = "HTTP ${res.code}")
+                    val json = res.body?.string() ?: return@use IdentifyResponse(ok = false, message = "Empty response")
+                    parseAuddResponse(json)
+                }
+            } catch (e: IOException) {
+                IdentifyResponse(ok = false, message = "اتصال به سرور برقرار نشد. اینترنت را بررسی کن.")
             }
-        } catch (e: IOException) {
-            IdentifyResponse(ok = false, message = "اتصال به سرور برقرار نشد. اینترنت را بررسی کن.")
         }
     }
 
