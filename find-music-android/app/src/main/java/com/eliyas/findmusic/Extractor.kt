@@ -22,7 +22,7 @@ class DownloaderImpl : Downloader() {
         val res = client.newCall(rb.build()).execute()
         val body = res.body
         val text = body?.string() ?: ""
-        return Response(res.code, res.message, res.headers.toMultimap(), text)
+        return Response(res.code, res.message, res.headers.toMultimap(), text, null)
     }
 }
 
