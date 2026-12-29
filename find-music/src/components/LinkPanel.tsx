@@ -4,7 +4,7 @@ import { LinkIcon } from './Icons';
 
 interface Props {
   onBegin: () => void;
-  onSettled: (res: IdentifyResponse, source: 'link' | 'youtube') => void;
+  onSettled: (res: IdentifyResponse) => void;
   demo: boolean;
 }
 
@@ -23,7 +23,7 @@ export function LinkPanel({ onBegin, onSettled, demo }: Props) {
     setBusy(true);
     const res = await identifyLink(value);
     setBusy(false);
-    onSettled(res, detected === 'YouTube' ? 'youtube' : 'link');
+    onSettled(res);
   }
 
   return (
@@ -71,7 +71,8 @@ export function LinkPanel({ onBegin, onSettled, demo }: Props) {
         <li>لینک ویدیو را از YouTube، Instagram، TikTok یا SoundCloud بچسبان.</li>
         <li>در یوتیوب، ۱۲ ثانیه اول ویدیو بررسی می‌شود؛ ویدیوی کوتاه یا کلیپی که آهنگ از اولش شروع می‌شود بهتر است.</li>
         <li>اگر لینک خصوصی باشد یا سرویس نتواند آن را بخواند، ویدیو را ذخیره کن و در تب «فایل» بگذار.</li>
-        {demo && <li>در حالت آزمایشی، لینک Instagram و TikTok به کلید رایگان AudD نیاز دارد.</li>}
+        <li>از لینک TikTok و Instagram هم صدا را از ویدیو می‌گیریم و می‌شناسیم؛ پس به کلید AudD نیاز ندارند.</li>
+        {demo && <li>در حالت آزمایشی، لینک SoundCloud به کلید رایگان AudD نیاز دارد.</li>}
       </ul>
     </form>
   );

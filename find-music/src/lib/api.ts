@@ -1,4 +1,4 @@
-export type IdentifySource = 'mic' | 'file' | 'link' | 'youtube';
+export type IdentifySource = 'mic' | 'file' | 'link' | 'youtube' | 'tiktok' | 'instagram';
 
 export interface Song {
   artist: string | null;
