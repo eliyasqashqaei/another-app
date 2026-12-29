@@ -5,7 +5,13 @@ import {
   recognizeByUrl,
   resolveToken,
 } from './audd';
-import { extractYouTubeId, fetchYouTubeAudioClip } from './youtube';
+import { extractYouTubeId, fetchYouTubeAudioClip, type AudioClip } from './youtube';
+import {
+  fetchInstagramAudioClip,
+  fetchTikTokAudioClip,
+  isInstagramHost,
+  isTikTokHost,
+} from './social';
 
 export interface Env {
   /** AudD API token. Optional: without it the public "test" token is used (10 requests/day). */
@@ -137,10 +143,38 @@ async function handleLink(request: Request, env: Env): Promise<Response> {
         'نتوانستیم صدای این ویدیوی یوتیوب را بگیریم. ممکن است ویدیو خصوصی یا محدود باشد. ویدیو را ذخیره کن و از تب «فایل» استفاده کن.',
       );
     }
+  } else if (isTikTokHost(host) || isInstagramHost(host)) {
+    // TikTok and Instagram: get the sound of the video ourselves, then send it
+    // to AudD as a file. This works with the free test token too.
+    const tikTok = isTikTokHost(host);
+    let clip: AudioClip | null = null;
+    try {
+      clip = tikTok ? await fetchTikTokAudioClip(target) : await fetchInstagramAudioClip(target);
+      if (!clip) console.warn(tikTok ? 'tiktok clip unavailable' : 'instagram clip unavailable');
+    } catch (error) {
+      console.warn(tikTok ? 'tiktok fetch failed' : 'instagram fetch failed', error);
+    }
+
+    if (clip) {
+      try {
+        const res = await recognizeByFile(token, clip.bytes, clip.filename, clip.contentType);
+        return json(interpret(res, tikTok ? 'tiktok' : 'instagram', usingTest));
+      } catch (error) {
+        console.error('audd file recognition failed', error);
+        return fail('upstream_error', 'ارتباط با سرویس تشخیص آهنگ برقرار نشد. کمی بعد دوباره تلاش کن.', 502);
+      }
+    }
+
+    if (usingTest) {
+      return fail(
+        'link_unreadable',
+        'نتوانستیم صدای این ویدیو را بگیریم. ممکن است ویدیو خصوصی، حذف‌شده یا برای سرور محدود باشد. ویدیو را ذخیره کن و از تب «فایل» استفاده کن.',
+      );
+    }
   } else if (usingTest) {
     return fail(
       'token_required',
-      'برای شناسایی از لینک Instagram، TikTok و SoundCloud باید کلید رایگان AudD ثبت شود. اگر لینک خوانده نشد، ویدیو را ذخیره کن و از تب «فایل» استفاده کن.',
+      'برای شناسایی از لینک SoundCloud باید کلید رایگان AudD ثبت شود. اگر لینک خوانده نشد، ویدیو را ذخیره کن و از تب «فایل» استفاده کن.',
       403,
     );
   }
