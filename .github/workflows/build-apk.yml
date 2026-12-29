@@ -41,6 +41,15 @@ jobs:
       - name: Install Bubblewrap
         run: npm install -g @bubblewrap/cli
 
+      - name: Configure Bubblewrap (non-interactive)
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          JAVA_HOME: ${{ env.JAVA_HOME }}
+        run: |
+          mkdir -p ~/.bubblewrap
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.bubblewrap/config.json
+          cat ~/.bubblewrap/config.json
+
       - name: Build TWA project
         working-directory: another-app/find-music/twa
         env:
@@ -56,11 +65,11 @@ jobs:
             -storepass findmusic -keypass findmusic \
             -dname "CN=Find Music, OU=Dev, O=FindMusic, L=Tehran, ST=Tehran, C=IR"
           # Regenerate the Android project from twa-manifest.json
-          bubblewrap update
+          yes y | bubblewrap update
           # Build + sign the APK
-          BUBBLEWRAP_KEYSTORE_PASSWORD=findmusic \
-          BUBBLEWRAP_KEY_PASSWORD=findmusic \
-          bubblewrap build --skipPwaValidation \
+          yes y | env BUBBLEWRAP_KEYSTORE_PASSWORD=findmusic \
+            BUBBLEWRAP_KEY_PASSWORD=findmusic \
+            bubblewrap build --skipPwaValidation \
             --signingKeyPath "$(pwd)/android.keystore" \
             --signingKeyAlias android
 
