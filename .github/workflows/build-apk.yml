@@ -65,9 +65,9 @@ jobs:
             -storepass findmusic -keypass findmusic \
             -dname "CN=Find Music, OU=Dev, O=FindMusic, L=Tehran, ST=Tehran, C=IR"
           # Regenerate the Android project from twa-manifest.json
-          yes y | bubblewrap update
+          bubblewrap update --skipVersionUpgrade
           # Build + sign the APK
-          yes y | env BUBBLEWRAP_KEYSTORE_PASSWORD=findmusic \
+          env BUBBLEWRAP_KEYSTORE_PASSWORD=findmusic \
             BUBBLEWRAP_KEY_PASSWORD=findmusic \
             bubblewrap build --skipPwaValidation \
             --signingKeyPath "$(pwd)/android.keystore" \
