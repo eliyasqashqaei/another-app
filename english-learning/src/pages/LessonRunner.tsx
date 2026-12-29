@@ -1,315 +1,333 @@
-import { useMemo, useState } from 'react';
-import { ALL_LESSONS } from '../data/lessons';
+import { useEffect, useMemo, useState } from 'react';
+import { findLesson } from '../data/curriculum';
 import { useApp } from '../lib/store';
-import { normalizeAnswer, speak } from '../lib/speech';
-import type { Step } from '../types';
+import { speak, stopSpeaking } from '../lib/speech';
 
-const KIND_LABEL: Record<string, string> = {
-  grammar: 'گرامر',
-  vocab: 'واژگان',
-  listening: 'شنیدار',
-  reading: 'درک مطلب',
-};
+type Section = 'menu' | 'vocab' | 'dialogue' | 'grammar';
+
+const AVATAR_COLORS = ['#5b6fd6', '#e08a3c', '#16a34a', '#c2418f', '#0e9aa7', '#7c3aed'];
+
+function avatarColor(name: string): string {
+  let sum = 0;
+  for (let i = 0; i < name.length; i++) sum += name.charCodeAt(i);
+  return AVATAR_COLORS[sum % AVATAR_COLORS.length];
+}
+
+function initials(name: string): string {
+  return name.trim().charAt(0).toUpperCase();
+}
 
 export function LessonRunner({ lessonId, onClose }: { lessonId: string; onClose: () => void }) {
-  const lesson = useMemo(() => ALL_LESSONS.find((l) => l.id === lessonId), [lessonId]);
-  const { state, completeLesson, addXp } = useApp();
-
-  const [idx, setIdx] = useState(0);
-  const [text, setText] = useState('');
-  const [picked, setPicked] = useState<number | null>(null);
-  const [wordsPool, setWordsPool] = useState<string[]>(() => (lesson?.steps[0]?.kind === 'order' ? shuffle(lesson.steps[0].words) : []));
-  const [built, setBuilt] = useState<string[]>([]);
-  const [status, setStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
-  const [combo, setCombo] = useState(0);
-  const [earned, setEarned] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
+  const lesson = useMemo(() => findLesson(lessonId), [lessonId]);
+  const { state, completeLesson, addCard } = useApp();
+  const [section, setSection] = useState<Section>('menu');
+  const [wordIndex, setWordIndex] = useState(0);
+  const [listOpen, setListOpen] = useState(false);
+  const [showFa, setShowFa] = useState(true);
   const [finished, setFinished] = useState(false);
+  const [saved, setSaved] = useState<string[]>([]);
+
+  useEffect(() => {
+    return () => stopSpeaking();
+  }, []);
+
+  useEffect(() => {
+    setWordIndex(0);
+    setListOpen(false);
+    setFinished(false);
+    setSection('menu');
+  }, [lessonId]);
 
   if (!lesson) {
     return (
       <div className="page">
         <p>درس پیدا نشد.</p>
-        <button className="btn" onClick={onClose}>بازگشت</button>
+        <button className="btn" onClick={onClose}>
+          بازگشت
+        </button>
       </div>
     );
   }
 
-  const step = lesson.steps[idx];
-  const progress = finished ? 100 : (idx / lesson.steps.length) * 100;
-  const multiplier = Math.min(3, 1 + Math.max(0, combo - 1) * 0.5);
+  const word = lesson.words[wordIndex];
+  const rate = state.settings.speechRate;
+  const isSaved = word ? saved.includes(word.word) : false;
 
-  const resetStep = (nextStep?: Step) => {
-    setText('');
-    setPicked(null);
-    setStatus('idle');
-    setBuilt([]);
-    setWordsPool(nextStep?.kind === 'order' ? shuffle(nextStep.words) : []);
+  const saveWord = () => {
+    if (!word) return;
+    addCard({
+      id: `${lesson.id}:${word.word.toLowerCase()}`,
+      word: word.word,
+      fa: word.fa,
+      example: `${word.example} — ${word.exampleFa}`,
+    });
+    setSaved((s) => (s.includes(word.word) ? s : [...s, word.word]));
   };
 
-  const updateCorrect = () => {
-    const nextCombo = combo + 1;
-    const points = Math.round(10 * Math.min(3, 1 + Math.max(0, nextCombo - 1) * 0.5));
-    setCombo(nextCombo);
-    setCorrectCount((c) => c + 1);
-    setEarned((e) => e + points);
-    setStatus('correct');
+  const finish = () => {
+    completeLesson(lesson.id, 100, 30);
+    setFinished(true);
   };
 
-  const checkMcq = () => {
-    if (picked === null || step.kind !== 'mcq') return;
-    if (picked === step.answer) updateCorrect();
-    else {
-      setStatus('wrong');
-      setCombo(0);
-    }
-  };
-
-  const checkTyped = () => {
-    const expected = step.kind === 'blank' || step.kind === 'dictation' ? step.answer : '';
-    if (normalizeAnswer(text) === normalizeAnswer(expected)) updateCorrect();
-    else {
-      setStatus('wrong');
-      setCombo(0);
-    }
-  };
-
-  const checkOrder = () => {
-    if (step.kind !== 'order') return;
-    if (normalizeAnswer(built.join(' ')) === normalizeAnswer(step.answer)) updateCorrect();
-    else {
-      setStatus('wrong');
-      setCombo(0);
-    }
-  };
-
-  const next = () => {
-    if (idx + 1 >= lesson.steps.length) {
-      const accuracy = (correctCount / lesson.steps.length) * 100;
-      completeLesson(lesson.id, accuracy, earned + (accuracy === 100 ? 10 : 0));
-      setFinished(true);
-      return;
-    }
-    const nextStep = lesson.steps[idx + 1];
-    setIdx(idx + 1);
-    resetStep(nextStep);
-  };
+  const header = (
+    <header className="lesson-head">
+      <button className="icon-btn" onClick={() => (section === 'menu' ? onClose() : setSection('menu'))} aria-label="بازگشت">
+        ←
+      </button>
+      <div>
+        <strong className="ltr">
+          Lesson {lesson.number} | {lesson.level}
+        </strong>
+        <small className="muted">{lesson.titleFa}</small>
+      </div>
+      <span className="pill small">{lesson.level}</span>
+    </header>
+  );
 
   if (finished) {
-    const accuracy = Math.round((correctCount / lesson.steps.length) * 100);
     return (
       <div className="runner">
         <div className="summary card">
-          <div className="summary-emoji">{accuracy >= 80 ? '🎉' : '💪'}</div>
+          <div className="summary-emoji">🎉</div>
           <h1>درس تمام شد!</h1>
-          <p className="muted">{lesson.title}</p>
+          <p className="muted ltr">{lesson.title}</p>
           <div className="summary-grid">
             <div>
-              <span>دقت</span>
-              <strong>{accuracy}%</strong>
+              <span>واژه‌ها</span>
+              <strong>{lesson.words.length}</strong>
             </div>
             <div>
-              <span>پاسخ درست</span>
-              <strong>
-                {correctCount}/{lesson.steps.length}
-              </strong>
+              <span>مکالمه</span>
+              <strong>{lesson.dialogue.lines.length} خط</strong>
             </div>
             <div>
-              <span>XP کسب‌شده</span>
-              <strong>+{earned + (accuracy === 100 ? 10 : 0)}</strong>
+              <span>XP</span>
+              <strong>+30</strong>
             </div>
           </div>
-          <div className="row gap">
-            <button className="btn primary" onClick={onClose}>بازگشت به مسیر</button>
-            <button
-              className="btn ghost"
-              onClick={() => {
-                setIdx(0);
-                setFinished(false);
-                setEarned(0);
-                setCorrectCount(0);
-                setCombo(0);
-                resetStep(lesson.steps[0]);
-              }}
-            >
-              تکرار درس
+          <button className="btn primary" onClick={onClose}>
+            بازگشت به درس‌ها
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (section === 'menu') {
+    return (
+      <div className="runner">
+        {header}
+        <div className="lesson-hero">
+          <small className="ltr">{lesson.title}</small>
+          <h1>{lesson.titleFa}</h1>
+          <p className="muted">سه بخش این درس را به ترتیب بخوان. همه‌چیز توضیح داده شده است.</p>
+        </div>
+
+        <div className="section-cards">
+          <button className="section-card vocab" onClick={() => setSection('vocab')}>
+            <span className="section-icon">Aa</span>
+            <span>
+              <strong>Vocabulary</strong>
+              <small>واژگان</small>
+            </span>
+            <span className="section-meta">{lesson.words.length} واژه · ۵′</span>
+          </button>
+          <button className="section-card talk" onClick={() => setSection('dialogue')}>
+            <span className="section-icon">💬</span>
+            <span>
+              <strong>Conversation</strong>
+              <small>مکالمه</small>
+            </span>
+            <span className="section-meta">{lesson.dialogue.lines.length} خط · ۳′</span>
+          </button>
+          <button className="section-card grammar" onClick={() => setSection('grammar')}>
+            <span className="section-icon">✍️</span>
+            <span>
+              <strong>Grammar</strong>
+              <small>گرامر</small>
+            </span>
+            <span className="section-meta">{lesson.grammar.titleFa}</span>
+          </button>
+        </div>
+
+        <button className="btn primary wide" onClick={finish}>
+          پایان درس و ثبت پیشرفت
+        </button>
+      </div>
+    );
+  }
+
+  if (section === 'vocab') {
+    if (!word) return null;
+    return (
+      <div className="runner">
+        {header}
+        <div className="vocab-topbar">
+          <small className="muted">
+            واژه {wordIndex + 1} از {lesson.words.length}
+          </small>
+          <button className="btn ghost small" onClick={() => setListOpen((v) => !v)}>
+            {listOpen ? 'بستن فهرست' : 'نمای واژگان'}
+          </button>
+        </div>
+        <div className="bar">
+          <span style={{ width: `${((wordIndex + 1) / lesson.words.length) * 100}%` }} />
+        </div>
+
+        {listOpen && (
+          <div className="vocab-list">
+            {lesson.words.map((w, i) => (
+              <button
+                key={w.word}
+                className={`vocab-chip ltr ${i === wordIndex ? 'active' : ''}`}
+                onClick={() => {
+                  setWordIndex(i);
+                  setListOpen(false);
+                }}
+              >
+                {w.word}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!listOpen && (
+          <div className="vocab-card card">
+            <div className="vocab-word-row">
+              <h1 className="ltr vocab-word">{word.word}</h1>
+              <button className="icon-btn sound" onClick={() => speak(word.word, rate)} aria-label="پخش تلفظ">
+                🔊
+              </button>
+            </div>
+
+            <p className="vocab-fa">{word.fa}</p>
+
+            <div className="example-box">
+              <div className="example-head">
+                <button className="icon-btn small-btn" onClick={() => speak(word.example, rate)} aria-label="پخش جمله">
+                  🔊
+                </button>
+                <p className="ltr example-en">{word.example}</p>
+              </div>
+              <p className="example-fa">{word.exampleFa}</p>
+            </div>
+
+            <div className="syn-ant">
+              {word.synonym && (
+                <div className="syn-ant-row">
+                  <span className="syn-ant-label">مترادف</span>
+                  <span className="ltr syn-ant-en">{word.synonym.en}</span>
+                  <span className="syn-ant-fa">= {word.synonym.fa}</span>
+                </div>
+              )}
+              {word.antonym && (
+                <div className="syn-ant-row">
+                  <span className="syn-ant-label">متضاد</span>
+                  <span className="ltr syn-ant-en">{word.antonym.en}</span>
+                  <span className="syn-ant-fa">= {word.antonym.fa}</span>
+                </div>
+              )}
+            </div>
+
+            <button className="btn ghost small wide" onClick={saveWord} disabled={isSaved}>
+              {isSaved ? '✓ در جعبهٔ مرور ذخیره شد' : '＋ افزودن به جعبهٔ مرور'}
             </button>
           </div>
+        )}
+
+        <div className="vocab-actions">
+          <button className="btn ghost" disabled={wordIndex === 0} onClick={() => setWordIndex((i) => Math.max(0, i - 1))}>
+            قبلی
+          </button>
+          {wordIndex + 1 < lesson.words.length ? (
+            <button className="btn primary" onClick={() => setWordIndex((i) => Math.min(lesson.words.length - 1, i + 1))}>
+              واژهٔ بعدی
+            </button>
+          ) : (
+            <button className="btn primary" onClick={() => setSection('dialogue')}>
+              برو به مکالمه
+            </button>
+          )}
         </div>
+      </div>
+    );
+  }
+
+  if (section === 'dialogue') {
+    return (
+      <div className="runner">
+        {header}
+        <div className="dialogue-head">
+          <h2 className="ltr">{lesson.dialogue.title}</h2>
+          <p className="muted">{lesson.dialogue.titleFa}</p>
+          <button className="btn ghost small" onClick={() => setShowFa((v) => !v)}>
+            {showFa ? 'پنهان کردن ترجمه' : 'نمایش ترجمه'}
+          </button>
+        </div>
+
+        <div className="dialogue">
+          {lesson.dialogue.lines.map((line, i) => (
+            <div key={i} className="dlg-line">
+              <span className="avatar" style={{ background: avatarColor(line.speaker) }}>
+                {initials(line.speaker)}
+              </span>
+              <div className="dlg-bubble">
+                <div className="dlg-name">{line.speaker}</div>
+                <div className="dlg-en-row">
+                  <p className="ltr dlg-en">{line.en}</p>
+                  <button className="icon-btn small-btn" onClick={() => speak(line.en, rate)} aria-label="پخش جمله">
+                    🔊
+                  </button>
+                </div>
+                {showFa && <p className="dlg-fa">{line.fa}</p>}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <button className="btn primary wide" onClick={() => setSection('grammar')}>
+          برو به گرامر
+        </button>
       </div>
     );
   }
 
   return (
     <div className="runner">
-      <header className="runner-head">
-        <button className="icon-btn" onClick={onClose} title="بستن">✕</button>
-        <div className="runner-title">
-          <strong>{lesson.title}</strong>
-          <small>{KIND_LABEL[lesson.kind]} · مرحله {idx + 1} از {lesson.steps.length}</small>
-        </div>
-        <div className={`combo ${combo > 1 ? 'on' : ''}`}>🔥 ×{multiplier.toFixed(1)}</div>
-      </header>
-
-      <div className="bar runner-bar">
-        <span style={{ width: `${progress}%` }} />
+      {header}
+      <div className="grammar-head">
+        <h2 className="ltr">{lesson.grammar.title}</h2>
+        <p className="muted">{lesson.grammar.titleFa}</p>
       </div>
 
-      <div className="runner-body card">
-        <div className="step-kind">
-          {step.kind === 'mcq' && 'گزینهٔ درست را انتخاب کن'}
-          {step.kind === 'blank' && 'جای خالی را پر کن'}
-          {step.kind === 'order' && 'جمله را مرتب کن'}
-          {step.kind === 'dictation' && 'جمله را بشنو و بنویس'}
-        </div>
+      <div className="grammar-points card">
+        {lesson.grammar.points.map((p, i) => (
+          <p key={i} className="grammar-point">
+            • {p}
+          </p>
+        ))}
+      </div>
 
-        {step.kind === 'mcq' && (
-          <>
-            <h2 className="prompt ltr">{step.q}</h2>
-            <div className="options">
-              {step.options.map((opt, i) => (
-                <button
-                  key={opt}
-                  className={`option ${picked === i ? 'picked' : ''} ${
-                    status !== 'idle' && i === step.answer ? 'right' : ''
-                  } ${status === 'wrong' && picked === i ? 'bad' : ''}`}
-                  disabled={status !== 'idle'}
-                  onClick={() => setPicked(i)}
-                >
-                  <span className="ltr">{opt}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
-        {step.kind === 'blank' && (
-          <>
-            <h2 className="prompt ltr fill-line">
-              <span>{step.before}</span>
-              <input
-                className="inline-input ltr"
-                value={text}
-                disabled={status !== 'idle'}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && status === 'idle' && text.trim() && checkTyped()}
-                placeholder="…"
-                autoFocus
-              />
-              <span>{step.after}</span>
-            </h2>
-            <p className="hint">راهنما: {step.hint}</p>
-          </>
-        )}
-
-        {step.kind === 'order' && (
-          <>
-            <div className="built-area ltr">
-              {built.length === 0 && <span className="placeholder">کلمات را به ترتیب انتخاب کن…</span>}
-              {built.map((w, i) => (
-                <button
-                  key={`${w}-${i}`}
-                  className="chip"
-                  disabled={status !== 'idle'}
-                  onClick={() => {
-                    setBuilt(built.filter((_, j) => j !== i));
-                    setWordsPool([...wordsPool, w]);
-                  }}
-                >
-                  {w}
-                </button>
-              ))}
-            </div>
-            <div className="pool ltr">
-              {wordsPool.map((w, i) => (
-                <button
-                  key={`${w}-${i}`}
-                  className="chip ghost"
-                  disabled={status !== 'idle'}
-                  onClick={() => {
-                    setBuilt([...built, w]);
-                    setWordsPool(wordsPool.filter((_, j) => j !== i));
-                  }}
-                >
-                  {w}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
-        {step.kind === 'dictation' && (
-          <>
-            <div className="audio-row">
-              <button className="btn primary" onClick={() => speak(step.audio, state.settings.speechRate)}>
-                🔊 پخش صدا
-              </button>
-              <button
-                className="btn ghost"
-                onClick={() => speak(step.audio, Math.max(0.5, state.settings.speechRate - 0.2))}
-              >
-                🐢 آهسته
+      <div className="grammar-examples">
+        {lesson.grammar.examples.map((ex, i) => (
+          <div key={i} className="grammar-example card">
+            {ex.tag && <span className="pill tiny">{ex.tag}</span>}
+            <div className="dlg-en-row">
+              <p className="ltr example-en">{ex.en}</p>
+              <button className="icon-btn small-btn" onClick={() => speak(ex.en, rate)} aria-label="پخش جمله">
+                🔊
               </button>
             </div>
-            <input
-              className="text-input ltr"
-              value={text}
-              disabled={status !== 'idle'}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && status === 'idle' && text.trim() && checkTyped()}
-              placeholder="Type what you hear…"
-              autoFocus
-            />
-          </>
-        )}
-
-        {status !== 'idle' && (
-          <div className={`feedback ${status}`}>
-            <strong>{status === 'correct' ? 'درست بود! ✅' : 'درست نبود ❌'}</strong>
-            <p>{step.explain}</p>
-            {status === 'wrong' && (
-              <p className="ltr answer-line">
-                پاسخ درست: <b>{step.kind === 'mcq' ? step.options[step.answer] : step.kind === 'blank' ? `${step.before}${step.answer}${step.after}` : step.answer}</b>
-              </p>
-            )}
+            <p className="example-fa">{ex.fa}</p>
           </div>
-        )}
-
-        <div className="runner-actions">
-          {status === 'idle' && step.kind === 'mcq' && (
-            <button className="btn primary" disabled={picked === null} onClick={checkMcq}>
-              بررسی پاسخ
-            </button>
-          )}
-          {status === 'idle' && (step.kind === 'blank' || step.kind === 'dictation') && (
-            <button className="btn primary" disabled={!text.trim()} onClick={checkTyped}>
-              بررسی پاسخ
-            </button>
-          )}
-          {status === 'idle' && step.kind === 'order' && (
-            <button className="btn primary" disabled={wordsPool.length > 0 || built.length === 0} onClick={checkOrder}>
-              بررسی پاسخ
-            </button>
-          )}
-          {status !== 'idle' && (
-            <button className="btn primary" onClick={next}>
-              {idx + 1 >= lesson.steps.length ? 'پایان درس' : 'مرحلهٔ بعد'}
-            </button>
-          )}
-        </div>
+        ))}
       </div>
-      <button className="skip-link" onClick={() => { addXp(0); next(); }}>
-        رد کردن این مرحله
+
+      {lesson.grammar.tip && <div className="tip-box">💡 {lesson.grammar.tip}</div>}
+
+      <button className="btn primary wide" onClick={finish}>
+        پایان درس و ثبت پیشرفت
       </button>
     </div>
   );
-}
-
-function shuffle<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
 }
