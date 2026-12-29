@@ -774,7 +774,7 @@ private fun detectPlatform(rawUrl: String): String? {
 }
 
 // Fallback for files the decoder cannot read: send the original bytes if they are small enough.
-private fun recognizeRawFile(context: Context, uri: Uri, token: String, fileName: String?): IdentifyResponse {
+private suspend fun recognizeRawFile(context: Context, uri: Uri, token: String, fileName: String?): IdentifyResponse {
     val resolver = context.contentResolver
     val maxBytes = 10 * 1024 * 1024
     val bytes = try {
