@@ -3,6 +3,7 @@ package com.eliyas.findmusic
 import android.content.SharedPreferences
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,25 +55,33 @@ object AudD {
     fun isTestToken(token: String): Boolean = token == "test"
 
     suspend fun recognizeByFile(token: String, bytes: ByteArray, filename: String, contentType: String): IdentifyResponse {
+        val mediaType = contentType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("api_token", token)
             .addFormDataPart("return", "apple_music,spotify,deezer")
             .addFormDataPart("market", "us")
             .addFormDataPart("file", filename,
-                bytes.toRequestBody(contentType.toMediaType()))
+                bytes.toRequestBody(mediaType))
             .build()
 
         val request = Request.Builder().url(ENDPOINT).post(body).build()
         return withContext(Dispatchers.IO) {
             try {
                 client.newCall(request).execute().use { res ->
-                    if (!res.isSuccessful) return@use IdentifyResponse(ok = false, message = "HTTP ${res.code}")
+                    if (!res.isSuccessful) {
+                        if (res.code == 413) {
+                            return@use IdentifyResponse(ok = false, code = "file_too_large", message = "حجم فایل بیشتر از حد مجاز است. یک تکه ۱۲ ثانیه‌ای بفرست.")
+                        }
+                        return@use IdentifyResponse(ok = false, message = "HTTP ${res.code}")
+                    }
                     val json = res.body?.string() ?: return@use IdentifyResponse(ok = false, message = "Empty response")
                     parseAuddResponse(json)
                 }
             } catch (e: IOException) {
                 IdentifyResponse(ok = false, message = "اتصال به سرور برقرار نشد. اینترنت را بررسی کن.")
+            } catch (e: Exception) {
+                IdentifyResponse(ok = false, message = "خطا در ارتباط با سرور تشخیص: " + (e.message ?: e.javaClass.simpleName))
             }
         }
     }
@@ -121,12 +130,12 @@ object AudD {
         return when (code) {
             900, 903 -> IdentifyResponse(ok = false, code = "invalid_token", message = "کلید سرویس تشخیص آهنگ نامعتبر است.")
             901, 902 -> IdentifyResponse(ok = false, code = "quota", message = "سهمیه درخواست‌ها تمام شده است.")
-            19 -> IdentifyResponse(ok = false, code = "failed", message = "سرویس تشخیص نتوانست این مورد را پردازش کند.")
+            19 -> IdentifyResponse(ok = false, code = "failed", message = "سرویس تشخیص نتوانست این مورد را پردازش کند. یک تکه ۲ تا ۱۲ ثانیه‌ای از آهنگ اصلی امتحان کن.")
             600, 601, 602 -> IdentifyResponse(ok = false, code = "link_unreadable", message = "نتوانستیم صدای این لینک را بخوانیم. ویدیو را ذخیره کن و از تب «فایل» استفاده کن.")
             700, 701, 702 -> IdentifyResponse(ok = false, code = "no_file", message = "فایلی برای شناسایی دریافت نشد.")
             400 -> IdentifyResponse(ok = false, code = "file_too_large", message = "حجم فایل بیشتر از حد مجاز است.")
-            500 -> IdentifyResponse(ok = false, code = "invalid_audio", message = "فایل صوتی معتبر نبود.")
-            300 -> IdentifyResponse(ok = false, code = "too_short", message = "صدا خیلی کوتاه بود.")
+            500 -> IdentifyResponse(ok = false, code = "invalid_audio", message = "فایل صوتی معتبر نبود. یک فایل MP3، M4A یا WAV امتحان کن.")
+            300 -> IdentifyResponse(ok = false, code = "failed", message = "صدا برای تشخیص مناسب نبود. یک تکه ۲ تا ۱۲ ثانیه‌ای از آهنگ اصلی امتحان کن.")
             else -> IdentifyResponse(ok = false, code = "failed", message = msg.ifEmpty { "سرویس تشخیص آهنگ را شناسایی نکرد." })
         }
     }
