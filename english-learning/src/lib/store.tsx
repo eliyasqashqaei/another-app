@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import type { AppState, Card, Level, Settings } from '../types';
 import { LEVELS } from '../types';
-import { UNITS, ALL_LESSONS } from '../data/lessons';
+import { ALL_LESSONS } from '../data/curriculum';
 
 const KEY = 'english-learning:v1';
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -132,11 +132,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((s0) => {
         const s = normalizeDaily(s0);
         const lesson = ALL_LESSONS.find((l) => l.id === lessonId);
-        const unit = lesson ? UNITS.find((u) => u.id === lesson.unitId) : undefined;
-        let level = s.level;
-        if (unit && LEVELS.indexOf(unit.level) > LEVELS.indexOf(level) && unit.lessons.every((l) => l.id === lessonId || s.completed[l.id] !== undefined)) {
-          level = unit.level;
-        }
+        const level = lesson && LEVELS.indexOf(lesson.level) > LEVELS.indexOf(s.level) ? lesson.level : s.level;
         return {
           ...touchStreak(s),
           xp: s.xp + xp,
