@@ -35,7 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 private val Bg = Color(0xFF070B1A)
@@ -288,7 +291,7 @@ fun MicTab(context: Context, token: String, onBegin: () -> Unit, onSettled: (Ide
 
         if (phase == "recording") {
             LinearProgressIndicator(
-                progress = (seconds / 12f).coerceIn(0f, 1f),
+                progress = { (seconds / 12f).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(0.8f).height(6.dp).clip(RoundedCornerShape(999.dp)),
                 color = Color(0xFFFF8A5C),
                 trackColor = Color(0x1AFFFFFF)
@@ -456,23 +459,28 @@ fun FileTab(context: Context, token: String, onBegin: () -> Unit, onSettled: (Id
                 val uri = fileUri ?: return@Button
                 onBegin()
                 busy = true
+                val start = startSec.trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
                 scope.launch {
                     try {
-                        if (fileSize > 10 * 1024 * 1024) {
-                            onSettled(IdentifyResponse(ok = false, message = "حجم فایل بیشتر از ۱۰ مگابایت است. یک تکه کوتاه‌تر بفرست."))
+                        if (fileSize > 300L * 1024 * 1024) {
+                            onSettled(IdentifyResponse(ok = false, message = "فایل خیلی بزرگ است. یک فایل کوتاه‌تر (زیر ۳۰۰ مگابایت) انتخاب کن."))
                         } else {
-                            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                            if (bytes == null) {
-                                onSettled(IdentifyResponse(ok = false, message = "فایل خوانده نشد."))
-                            } else {
-                                val name = fileName ?: "clip"
-                                val mime = context.contentResolver.getType(uri) ?: "audio/*"
-                                val res = AudD.recognizeByFile(token, bytes, name, mime)
-                                onSettled(res)
+                            val res = withContext(Dispatchers.IO) {
+                                when (val clip = AudioClip.toWavClip(context, uri, start)) {
+                                    is AudioClip.Result.Ok -> AudD.recognizeByFile(token, clip.wav, "clip.wav", "audio/wav")
+                                    AudioClip.Result.TooLate -> IdentifyResponse(ok = false, message = "زمان شروع از طول فایل بیشتر است. عدد کوچک‌تری وارد کن.")
+                                    AudioClip.Result.Failed -> recognizeRawFile(context, uri, token, fileName)
+                                }
                             }
+                            onSettled(res)
                         }
                     } catch (e: Exception) {
-                        onSettled(IdentifyResponse(ok = false, message = "خطایی در پردازش فایل رخ داد."))
+                        onSettled(
+                            IdentifyResponse(
+                                ok = false,
+                                message = "خطایی در پردازش فایل رخ داد: " + (e.message ?: e.javaClass.simpleName)
+                            )
+                        )
                     } finally {
                         busy = false
                     }
@@ -763,6 +771,52 @@ private fun detectPlatform(rawUrl: String): String? {
             else -> null
         }
     } catch (_: Exception) { null }
+}
+
+// Fallback for files the decoder cannot read: send the original bytes if they are small enough.
+private fun recognizeRawFile(context: Context, uri: Uri, token: String, fileName: String?): IdentifyResponse {
+    val resolver = context.contentResolver
+    val maxBytes = 10 * 1024 * 1024
+    val bytes = try {
+        resolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            var total = 0
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) {
+                    return IdentifyResponse(
+                        ok = false,
+                        message = "برنامه نتوانست صدای این فایل را بخواند و حجم فایل هم بیشتر از ۱۰ مگابایت است. یک فایل MP3، M4A یا WAV کوتاه‌تر امتحان کن."
+                    )
+                }
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        }
+    } catch (_: Exception) {
+        null
+    } ?: return IdentifyResponse(ok = false, message = "فایل خوانده نشد. دوباره انتخابش کن.")
+    if (bytes.isEmpty()) return IdentifyResponse(ok = false, message = "فایل خالی است.")
+    val detected = resolver.getType(uri)?.takeIf { it.isNotBlank() && it != "*/*" }
+    val mime = detected ?: guessMimeType(fileName)
+    return AudD.recognizeByFile(token, bytes, fileName?.takeIf { it.isNotBlank() } ?: "clip", mime)
+}
+
+private fun guessMimeType(fileName: String?): String {
+    return when (fileName?.substringAfterLast('.', "")?.lowercase()) {
+        "mp3" -> "audio/mpeg"
+        "m4a", "mp4", "aac" -> "audio/mp4"
+        "wav" -> "audio/wav"
+        "ogg", "oga" -> "audio/ogg"
+        "opus" -> "audio/opus"
+        "webm" -> "audio/webm"
+        "flac" -> "audio/flac"
+        "3gp" -> "audio/3gpp"
+        else -> "application/octet-stream"
+    }
 }
 
 private fun getFileName(context: Context, uri: Uri): String? {
