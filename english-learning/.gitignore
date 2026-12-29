@@ -3,3 +3,7 @@ dist
 android
 .DS_Store
 *.local
+
+# generated from data-pack/ by scripts/unpack-data.mjs
+english-learning/src/data/courses.json
+src/data/courses.json
