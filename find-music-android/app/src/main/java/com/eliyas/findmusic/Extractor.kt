@@ -10,18 +10,19 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request as NPRequest
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.stream.StreamInfo
-import java.io.ByteArrayInputStream
 import java.io.File
 
 class DownloaderImpl : Downloader() {
     private val client = OkHttpClient()
     override fun execute(request: NPRequest): Response {
         val rb = Request.Builder().url(request.url())
-        request.headers().forEach { (k, v) -> rb.addHeader(k, v) }
+        request.headers().forEach { (k, values) ->
+            values.forEach { v -> rb.addHeader(k, v) }
+        }
         val res = client.newCall(rb.build()).execute()
         val body = res.body
-        val bytes = body?.bytes() ?: ByteArray(0)
-        return Response(res.code, res.message, res.headers.toMultimap(), String(bytes), ByteArrayInputStream(bytes))
+        val text = body?.string() ?: ""
+        return Response(res.code, res.message, res.headers.toMultimap(), text)
     }
 }
 
