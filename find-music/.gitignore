@@ -1,0 +1,9 @@
+node_modules
+dist
+.wrangler
+.dev.vars
+*.local
+.DS_Store
+
+# Optional self-hosted font copy (the CSS falls back to jsDelivr when missing).
+public/Vazirmatn.woff2

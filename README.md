@@ -5,11 +5,18 @@
 | پوشه | اپ | توضیح |
 | --- | --- | --- |
 | `english-learning` | English Learning | پلتفرم یادگیری زبان انگلیسی با رابط فارسی، بدون ثبت‌نام، با ذخیره‌سازی محلی و پشتیبان JSON |
+| `find-music` | Find Music | پیدا کردن آهنگ با میکروفون، فایل صوتی/ویدیویی یا لینک یوتیوب/اینستاگرام/تیکتاک، با رابط فارسی RTL، پیش‌نمایش و دانلود پیش‌نمایش ۳۰ ثانیه‌ای |
 
 ## اجرای هر پروژه
 
 ```bash
 cd english-learning
+npm install
+npm run dev
+```
+
+```bash
+cd find-music
 npm install
 npm run dev
 ```
