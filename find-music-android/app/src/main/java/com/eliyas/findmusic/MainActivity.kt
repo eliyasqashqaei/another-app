@@ -534,7 +534,7 @@ fun LinkTab(context: Context, token: String, isTest: Boolean, onBegin: () -> Uni
                 busy = true
                 scope.launch {
                     try {
-                        val res = identifyLink(value, token, isTest)
+                        val res = identifyLink(value, token)
                         onSettled(res)
                     } catch (e: Exception) {
                         onSettled(IdentifyResponse(ok = false, message = "خطا در بررسی لینک."))
@@ -567,29 +567,21 @@ fun LinkTab(context: Context, token: String, isTest: Boolean, onBegin: () -> Uni
     }
 }
 
-private suspend fun identifyLink(url: String, token: String, isTest: Boolean): IdentifyResponse {
+private suspend fun identifyLink(url: String, token: String): IdentifyResponse {
     val ytId = Extractor.extractYouTubeId(url)
     if (ytId != null) {
         val res = Extractor.recognizeYouTubeUrl(url, token)
-        if (res.ok || !isTest) return res.copy(song = res.song?.copy(source = "youtube"))
-        // test token and failed: return link_unreadable message
-        return IdentifyResponse(ok = false, code = "link_unreadable", message = "نتوانستیم صدای این ویدیوی یوتیوب را بگیریم. ویدیو را ذخیره کن و از تب «فایل» استفاده کن.")
+        return res.copy(song = res.song?.copy(source = "youtube"))
     }
-    // TikTok / Instagram: attempt server-side style? Fall back to AudD URL for non-test
     val host = try { (java.net.URL(url).host ?: "").lowercase() } catch (_: Exception) { "" }
     val isTikTok = host.endsWith("tiktok.com")
     val isInstagram = host.endsWith("instagram.com") || host.endsWith("instagr.am")
     if (isTikTok || isInstagram) {
-        if (isTest) {
-            return IdentifyResponse(ok = false, code = "link_unreadable", message = "نتوانستیم صدای این ویدیو را بگیریم. ویدیو را ذخیره کن و از تب «فایل» استفاده کن.")
-        }
-    }
-    // SoundCloud or others: AudD URL recognition
-    if (isTest) {
-        return IdentifyResponse(ok = false, code = "token_required", message = "برای شناسایی از این لینک باید کلید رایگان AudD ثبت شود.")
+        return IdentifyResponse(ok = false, code = "link_unreadable", message = "نتوانستیم صدای این ویدیو را بگیریم. ویدیو را ذخیره کن و از تب «فایل» استفاده کن.")
     }
     val res = AudD.recognizeByUrl(token, url)
-    return res.copy(song = res.song?.copy(source = "link"))
+    val source = if (host.endsWith("soundcloud.com")) "soundcloud" else "link"
+    return res.copy(song = res.song?.copy(source = source))
 }
 
 // ---------------- RESULT CARD ----------------
