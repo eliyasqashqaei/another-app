@@ -6,12 +6,12 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,10 +22,17 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: true
+          packages: tools platform-tools
+
       - name: Accept Android SDK licenses
         run: |
           set +e
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          yes | sdkmanager --licenses
           exit 0
 
       - name: Setup Gradle
@@ -34,19 +41,19 @@ jobs:
           gradle-version: 8.7
 
       - name: Build debug APK
-        working-directory: find-music-android
+        working-directory: another-app/find-music-android
         run: gradle assembleDebug --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: find-music-native-apk
-          path: find-music-android/app/build/outputs/apk/debug/*.apk
+          path: another-app/find-music-android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: find-music-android/app/build/outputs/apk/debug/*.apk
+          files: another-app/find-music-android/app/build/outputs/apk/debug/*.apk
           generate_release_notes: true
