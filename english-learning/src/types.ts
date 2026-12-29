@@ -2,45 +2,93 @@ export type Level = 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
 
 export const LEVELS: Level[] = ['A1', 'A2', 'B1', 'B2', 'C1'];
 
-export type Steps =
-  | {
-      kind: 'mcq';
-      q: string;
-      options: string[];
-      answer: number;
-      explain: string;
-    }
-  | {
-      kind: 'blank';
-      before: string;
-      after: string;
-      answer: string;
-      hint: string;
-      explain: string;
-    }
-  | {
-      kind: 'order';
-      words: string[];
-      answer: string;
-      explain: string;
-    }
-  | {
-      kind: 'dictation';
-      audio: string;
-      answer: string;
-      explain: string;
-    };
+/* ---------- course content ---------- */
 
-export type Step = Steps;
+export interface WordEntry {
+  word: string;
+  fa: string;
+  example: string;
+  exampleFa: string;
+  synonym?: { en: string; fa: string };
+  antonym?: { en: string; fa: string };
+}
 
-export type LessonKind = 'grammar' | 'vocab' | 'listening' | 'reading';
+export interface DialogueLine {
+  speaker: string;
+  en: string;
+  fa: string;
+}
 
-export interface Lesson {
-  id: string;
+export interface LessonDialogue {
   title: string;
-  kind: LessonKind;
-  xp: number;
-  steps: Step[];
+  titleFa: string;
+  lines: DialogueLine[];
+}
+
+export interface GrammarExample {
+  en: string;
+  fa: string;
+  tag?: string;
+}
+
+export interface LessonGrammar {
+  title: string;
+  titleFa: string;
+  points: string[];
+  examples: GrammarExample[];
+  tip?: string;
+}
+
+export interface CourseLesson {
+  id: string;
+  number: number;
+  level: Level;
+  title: string;
+  titleFa: string;
+  words: WordEntry[];
+  dialogue: LessonDialogue;
+  grammar: LessonGrammar;
+}
+
+export interface CourseLevel {
+  level: Level;
+  title: string;
+  subtitle: string;
+  lessons: CourseLesson[];
+}
+
+/* ---------- raw data format (compact) ---------- */
+
+export interface RawLesson {
+  title: string;
+  titleFa: string;
+  /** each row: word~fa~example~exampleFa~synonym~synonymFa~antonym~antonymFa */
+  words: string[];
+  dialogue: { title: string; titleFa: string; lines: string[] };
+  grammar: { title: string; titleFa: string; points: string[]; examples: string[]; tip?: string };
+}
+
+export interface RawLevel {
+  level: Level;
+  lessons: RawLesson[];
+}
+
+/* ---------- legacy types used by extra pages ---------- */
+
+export interface StepsHolder {
+  kind: string;
+  q?: string;
+  options?: string[];
+  answer?: number;
+  explain?: string;
+}
+
+export interface Step {
+  kind: 'mcq' | 'blank' | 'order' | 'dictation';
+  q: string;
+  options: string[];
+  answer: number;
+  explain: string;
 }
 
 export interface Unit {
@@ -48,15 +96,27 @@ export interface Unit {
   level: Level;
   title: string;
   description: string;
-  lessons: Lesson[];
+  lessons: {
+    id: string;
+    title: string;
+    kind: string;
+    xp: number;
+    steps: {
+      kind: 'mcq' | 'blank' | 'order' | 'dictation';
+      q: string;
+      options: string[];
+      answer: number;
+      explain: string;
+    }[];
+  }[];
 }
 
 export interface Word {
   word: string;
-  ipa: string;
+  ipa?: string;
   fa: string;
-  pos: string;
-  example: string;
+  pos?: string;
+  example?: string;
   level: Level;
 }
 
