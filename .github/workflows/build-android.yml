@@ -12,6 +12,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,16 +25,12 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Accept Android SDK licenses
+      - name: Install Android SDK (quiet)
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
-          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+          set -e
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | $SDKMGR --licenses > /dev/null 2>&1 || true
+          $SDKMGR "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1
 
       - name: Setup Gradle
         uses: gradle/gradle-build-action@v3
@@ -42,7 +41,7 @@ jobs:
         working-directory: find-music-android
         run: |
           set -o pipefail
-          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tail -n 150
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tail -n 120
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
