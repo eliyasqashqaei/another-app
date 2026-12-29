@@ -26,6 +26,16 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: true
+          packages: tools platform-tools
+
+      - name: Accept all Android SDK licenses
+        run: |
+          set +e
+          yes | sdkmanager --licenses
+          exit 0
 
       - name: Install Bubblewrap
         run: npm install -g @bubblewrap/cli
@@ -37,13 +47,16 @@ jobs:
           JAVA_HOME: ${{ env.JAVA_HOME }}
         run: |
           set -e
+          # Generate a signing keystore (non-interactive)
           keytool -genkeypair -v \
             -keystore android.keystore \
             -alias android \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass findmusic -keypass findmusic \
             -dname "CN=Find Music, OU=Dev, O=FindMusic, L=Tehran, ST=Tehran, C=IR"
+          # Regenerate the Android project from twa-manifest.json
           bubblewrap update
+          # Build + sign the APK
           BUBBLEWRAP_KEYSTORE_PASSWORD=findmusic \
           BUBBLEWRAP_KEY_PASSWORD=findmusic \
           bubblewrap build --skipPwaValidation \
