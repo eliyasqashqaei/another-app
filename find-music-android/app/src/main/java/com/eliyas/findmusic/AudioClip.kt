@@ -5,9 +5,11 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
@@ -37,7 +39,7 @@ object AudioClip {
         seconds: Int = CLIP_SECONDS
     ): Result = withContext(Dispatchers.IO) {
         try {
-            decodeToWav(context, uri, startSec, seconds)
+            decodeToWav({ extractor -> extractor.setDataSource(context, uri, null) }, startSec, seconds)
         } catch (_: Exception) {
             Result.Failed
         } catch (_: OutOfMemoryError) {
@@ -45,10 +47,54 @@ object AudioClip {
         }
     }
 
-    private fun decodeToWav(context: Context, uri: Uri, startSec: Double, seconds: Int): Result {
+    suspend fun fileToWavClip(
+        file: File,
+        startSec: Double,
+        seconds: Int = CLIP_SECONDS
+    ): Result = withContext(Dispatchers.IO) {
+        try {
+            decodeToWav({ extractor -> extractor.setDataSource(file.absolutePath) }, startSec, seconds)
+        } catch (_: Exception) {
+            Result.Failed
+        } catch (_: OutOfMemoryError) {
+            Result.Failed
+        }
+    }
+
+    fun durationSeconds(context: Context, uri: Uri): Double {
+        val mmr = MediaMetadataRetriever()
+        return try {
+            mmr.setDataSource(context, uri)
+            (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000.0
+        } catch (_: Exception) {
+            0.0
+        } finally {
+            try {
+                mmr.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun durationSeconds(file: File): Double {
+        val mmr = MediaMetadataRetriever()
+        return try {
+            mmr.setDataSource(file.absolutePath)
+            (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000.0
+        } catch (_: Exception) {
+            0.0
+        } finally {
+            try {
+                mmr.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun decodeToWav(setup: (MediaExtractor) -> Unit, startSec: Double, seconds: Int): Result {
         val extractor = MediaExtractor()
         try {
-            extractor.setDataSource(context, uri, null)
+            setup(extractor)
 
             var trackIndex = -1
             var format: MediaFormat? = null
@@ -102,76 +148,80 @@ object AudioClip {
                 var count = 0
                 var guard = 0
 
-                while (!outputDone && guard < 300_000) {
-                    guard++
-                    if (!inputDone) {
-                        val inIdx = codec.dequeueInputBuffer(10_000)
-                        if (inIdx >= 0) {
-                            val inBuf = codec.getInputBuffer(inIdx)
-                            if (inBuf == null) {
-                                inputDone = true
-                            } else {
-                                val size = extractor.readSampleData(inBuf, 0)
-                                if (size < 0) {
-                                    codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                try {
+                    while (!outputDone && guard < 300_000) {
+                        guard++
+                        if (!inputDone) {
+                            val inIdx = codec.dequeueInputBuffer(10_000)
+                            if (inIdx >= 0) {
+                                val inBuf = codec.getInputBuffer(inIdx)
+                                if (inBuf == null) {
                                     inputDone = true
                                 } else {
-                                    val pts = extractor.sampleTime
-                                    codec.queueInputBuffer(inIdx, 0, size, pts, 0)
-                                    extractor.advance()
-                                }
-                            }
-                        }
-                    }
-
-                    val outIdx = codec.dequeueOutputBuffer(info, 10_000)
-                    if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        val of = codec.outputFormat
-                        pcmEncoding = if (of.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
-                            of.getInteger(MediaFormat.KEY_PCM_ENCODING)
-                        } else AudioFormat.ENCODING_PCM_16BIT
-                        if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
-                            val c = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                            if (c > 0) channels = c
-                        }
-                        if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
-                            val r = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                            if (r > 0) srcRate = r
-                        }
-                    } else if (outIdx >= 0) {
-                        if (info.size > 0) {
-                            val outBuf = codec.getOutputBuffer(outIdx)
-                            if (outBuf != null) {
-                                outBuf.position(info.offset)
-                                outBuf.limit(info.offset + info.size)
-                                val samples = bufferToShorts(outBuf, pcmEncoding)
-                                val frameCount = if (channels > 0) samples.size / channels else 0
-                                if (frameCount > 0) {
-                                    sawAudio = true
-                                    val ptsUs = info.presentationTimeUs
-                                    val endOfBufferUs = ptsUs + frameCount.toLong() * 1_000_000L / srcRate
-                                    val skipFrames = if (ptsUs < startUs) {
-                                        ceil((startUs - ptsUs) / 1_000_000.0 * srcRate).toInt()
-                                    } else 0
-                                    val framesUntilEnd = floor((endUs - ptsUs) / 1_000_000.0 * srcRate).toInt()
-                                    val fromFrame = min(max(skipFrames, 0), frameCount)
-                                    val toFrame = min(max(framesUntilEnd, fromFrame), frameCount)
-                                    val addFrames = toFrame - fromFrame
-                                    if (addFrames > 0 && channels > 0) {
-                                        val add = addFrames * channels
-                                        if (count + add > pcm.size) {
-                                            pcm = pcm.copyOf(max(pcm.size * 2, count + add))
-                                        }
-                                        System.arraycopy(samples, fromFrame * channels, pcm, count, add)
-                                        count += add
+                                    val size = extractor.readSampleData(inBuf, 0)
+                                    if (size < 0) {
+                                        codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                        inputDone = true
+                                    } else {
+                                        val pts = extractor.sampleTime
+                                        codec.queueInputBuffer(inIdx, 0, size, pts, 0)
+                                        extractor.advance()
                                     }
-                                    if (endOfBufferUs >= endUs) outputDone = true
                                 }
                             }
                         }
-                        codec.releaseOutputBuffer(outIdx, false)
-                        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+
+                        val outIdx = codec.dequeueOutputBuffer(info, 10_000)
+                        if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                            val of = codec.outputFormat
+                            pcmEncoding = if (of.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                                of.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                            } else AudioFormat.ENCODING_PCM_16BIT
+                            if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                                val c = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                                if (c > 0) channels = c
+                            }
+                            if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                                val r = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                                if (r > 0) srcRate = r
+                            }
+                        } else if (outIdx >= 0) {
+                            if (info.size > 0) {
+                                val outBuf = codec.getOutputBuffer(outIdx)
+                                if (outBuf != null) {
+                                    outBuf.position(info.offset)
+                                    outBuf.limit(info.offset + info.size)
+                                    val samples = bufferToShorts(outBuf, pcmEncoding)
+                                    val frameCount = if (channels > 0) samples.size / channels else 0
+                                    if (frameCount > 0) {
+                                        sawAudio = true
+                                        val ptsUs = info.presentationTimeUs
+                                        val endOfBufferUs = ptsUs + frameCount.toLong() * 1_000_000L / srcRate
+                                        val skipFrames = if (ptsUs < startUs) {
+                                            ceil((startUs - ptsUs) / 1_000_000.0 * srcRate).toInt()
+                                        } else 0
+                                        val framesUntilEnd = floor((endUs - ptsUs) / 1_000_000.0 * srcRate).toInt()
+                                        val fromFrame = min(max(skipFrames, 0), frameCount)
+                                        val toFrame = min(max(framesUntilEnd, fromFrame), frameCount)
+                                        val addFrames = toFrame - fromFrame
+                                        if (addFrames > 0 && channels > 0) {
+                                            val add = addFrames * channels
+                                            if (count + add > pcm.size) {
+                                                pcm = pcm.copyOf(max(pcm.size * 2, count + add))
+                                            }
+                                            System.arraycopy(samples, fromFrame * channels, pcm, count, add)
+                                            count += add
+                                        }
+                                        if (endOfBufferUs >= endUs) outputDone = true
+                                    }
+                                }
+                            }
+                            codec.releaseOutputBuffer(outIdx, false)
+                            if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+                        }
                     }
+                } catch (_: Exception) {
+                    // A cut-off download or a codec hiccup near the end: keep the audio decoded so far.
                 }
 
                 if (!sawAudio) return Result.Failed
