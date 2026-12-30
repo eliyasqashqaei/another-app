@@ -452,7 +452,7 @@ fun FileTab(context: Context, token: String, onBegin: () -> Unit, onSettled: (Id
                 textStyle = androidx.compose.ui.text.TextStyle(textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
             )
         }
-        Text("۱۲ ثانیه از نقطه انتخابی بررسی می‌شود.", color = TextMuted, fontSize = 12.sp)
+        Text("۱۲ ثانیه از نقطه انتخابی بررسی می‌شود. اگر آهنگ پیدا نشد، چند نقطه دیگر هم امتحان می‌شود.", color = TextMuted, fontSize = 12.sp)
 
         Button(
             onClick = {
@@ -466,11 +466,8 @@ fun FileTab(context: Context, token: String, onBegin: () -> Unit, onSettled: (Id
                             onSettled(IdentifyResponse(ok = false, message = "فایل خیلی بزرگ است. یک فایل کوتاه‌تر (زیر ۳۰۰ مگابایت) انتخاب کن."))
                         } else {
                             val res = withContext(Dispatchers.IO) {
-                                when (val clip = AudioClip.toWavClip(context, uri, start)) {
-                                    is AudioClip.Result.Ok -> AudD.recognizeByFile(token, clip.wav, "clip.wav", "audio/wav")
-                                    AudioClip.Result.TooLate -> IdentifyResponse(ok = false, message = "زمان شروع از طول فایل بیشتر است. عدد کوچک‌تری وارد کن.")
-                                    AudioClip.Result.Failed -> recognizeRawFile(context, uri, token, fileName)
-                                }
+                                Links.recognizeLocalFile(context, uri, token, start)
+                                    ?: recognizeRawFile(context, uri, token, fileName)
                             }
                             onSettled(res)
                         }
@@ -542,7 +539,7 @@ fun LinkTab(context: Context, token: String, isTest: Boolean, onBegin: () -> Uni
                 busy = true
                 scope.launch {
                     try {
-                        val res = identifyLink(value, token)
+                        val res = identifyLink(context, value, token)
                         onSettled(res)
                     } catch (e: Exception) {
                         onSettled(IdentifyResponse(ok = false, message = "خطا در بررسی لینک."))
@@ -568,27 +565,31 @@ fun LinkTab(context: Context, token: String, isTest: Boolean, onBegin: () -> Uni
 
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Tip("لینک ویدیو را از YouTube، Instagram، TikTok یا SoundCloud بچسبان.")
-            Tip("در یوتیوب، ۱۲ ثانیه اول ویدیو بررسی می‌شود.")
+            Tip("در یوتیوب، ۱۲ ثانیه از چند نقطه ویدیو بررسی می‌شود.")
             Tip("اگر لینک خصوصی باشد، ویدیو را ذخیره کن و در تب «فایل» بگذار.")
             if (isTest) Tip("در حالت آزمایشی، لینک SoundCloud به کلید رایگان AudD نیاز دارد.")
         }
     }
 }
 
-private suspend fun identifyLink(url: String, token: String): IdentifyResponse {
+private suspend fun identifyLink(context: Context, rawUrl: String, token: String): IdentifyResponse {
+    val url = if (rawUrl.startsWith("http://", true) || rawUrl.startsWith("https://", true)) rawUrl else "https://$rawUrl"
     val ytId = Extractor.extractYouTubeId(url)
     if (ytId != null) {
-        val res = Extractor.recognizeYouTubeUrl(url, token)
+        val res = Extractor.recognizeYouTubeUrl(context, url, token)
         return res.copy(song = res.song?.copy(source = "youtube"))
     }
     val host = try { (java.net.URL(url).host ?: "").lowercase() } catch (_: Exception) { "" }
-    val isTikTok = host.endsWith("tiktok.com")
-    val isInstagram = host.endsWith("instagram.com") || host.endsWith("instagr.am")
+    val bare = host.replace(Regex("^(www|m)\\."), "")
+    val isTikTok = bare == "tiktok.com" || bare.endsWith(".tiktok.com")
+    val isInstagram = bare == "instagram.com" || bare.endsWith(".instagram.com") ||
+        bare == "instagr.am" || bare.endsWith(".instagr.am")
     if (isTikTok || isInstagram) {
-        return IdentifyResponse(ok = false, code = "link_unreadable", message = "نتوانستیم صدای این ویدیو را بگیریم. ویدیو را ذخیره کن و از تب «فایل» استفاده کن.")
+        val res = Links.recognizeSocial(context, url, token, isTikTok)
+        return res.copy(song = res.song?.copy(source = if (isTikTok) "tiktok" else "instagram"))
     }
     val res = AudD.recognizeByUrl(token, url)
-    val source = if (host.endsWith("soundcloud.com")) "soundcloud" else "link"
+    val source = if (bare.endsWith("soundcloud.com")) "soundcloud" else "link"
     return res.copy(song = res.song?.copy(source = source))
 }
 
